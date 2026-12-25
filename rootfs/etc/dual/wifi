@@ -1,0 +1,27 @@
+#!/bin/sh
+# wifi scan: "on NAME" if connected, then what is in the air, as wpa_cli says it.
+# wifi join: try the network block on stdin; if it works it is kept, and used from now on.
+# Known networks are one file each in /etc/dual/wifi.d; the one joined last goes first.
+air=$(ls -d /sys/class/net/*/phy80211 2>/dev/null | head -1 | cut -d/ -f5); [ -n "$air" ] || { echo "no Wi-Fi card" >&2; exit 1; }
+known=/etc/dual/wifi.d conf=/run/wifi.conf
+umask 077; mkdir -p $known
+cli() { wpa_cli -p /run/wpa -i "$air" "$@" 2>/dev/null; }
+use() {
+  { echo ctrl_interface=/run/wpa; i=0; for f in $(ls -tr "$@" 2>/dev/null); do i=$((i + 1)); sed "s/^}/priority=$i\n}/" "$f"; done; } > $conf
+  ip link set "$air" up
+  if cli ping | grep -q PONG; then cli reconfigure >/dev/null; else wpa_supplicant -B -i "$air" -c $conf >/dev/null; fi
+}
+joined() { for i in $(seq "$1"); do cli status | grep -q ^wpa_state=COMPLETED && return; cli list_networks | grep -q TEMP-DISABLED && [ -n "$2" ] && return 1; sleep .5; done; return 1; }
+case $1 in
+  up) ls $known/* >/dev/null 2>&1 || exit 1; use $known/*; joined 30 ;;
+  scan)
+    cli ping | grep -q PONG || { use $known/*; sleep .5; }
+    cli scan >/dev/null; sleep 1
+    for i in 1 2 3 4 5 6 7 8; do [ "$(cli scan_results | wc -l)" -gt 1 ] && break; sleep .5; done
+    cli status | grep -q ^wpa_state=COMPLETED && cli status | sed -n 's/^ssid=/on /p'
+    cli scan_results ;;
+  join)
+    cat > /run/wifi.new; use /run/wifi.new
+    if joined 30 once; then mv /run/wifi.new "$known/$(sed -n 's/^ssid=//p' /run/wifi.new)"; use $known/*; dual net; exit 0; fi
+    rm /run/wifi.new; use $known/*; exit 1 ;;
+esac

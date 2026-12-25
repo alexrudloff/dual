@@ -1,0 +1,4 @@
+/* The same glass for GTK 4 and libadwaita. */
+@define-color window_bg_color #12141c; @define-color window_fg_color #eceef6; @define-color view_bg_color #12141c; @define-color view_fg_color #eceef6;
+@define-color headerbar_bg_color #12141c; @define-color sidebar_bg_color #12141c; @define-color secondary_sidebar_bg_color #12141c; @define-color card_bg_color #1b1e29;
+@define-color popover_bg_color #1a1d28; @define-color dialog_bg_color #1a1d28; @define-color accent_bg_color #3d5bd9; @define-color accent_color #7aa2ff;

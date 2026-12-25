@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Files
+Comment=Browse folders and drives
+Exec=pcmanfm %U
+Icon=/usr/share/dual/icons/nautilus_org.gnome.Nautilus.png
+Categories=FileManager;Utility;
+Keywords=pcmanfm;folder;explorer;finder;
+MimeType=inode/directory;

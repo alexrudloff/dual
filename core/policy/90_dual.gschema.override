@@ -1,0 +1,4 @@
+[org.xfce.mousepad.preferences.window]
+opening-mode='window'
+[org.xfce.mousepad.preferences.file]
+session-restore='never'

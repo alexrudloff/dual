@@ -1,0 +1,9 @@
+# Added to kernel/config with `./dual build arm64-nvidia` (or amd64): NVIDIA's own driver, which comes as modules. Their open one, for cards since 2018.
+CONFIG_MODULES=y
+CONFIG_MODULE_UNLOAD=y
+CONFIG_MEMORY_HOTPLUG=y
+CONFIG_MEMORY_HOTREMOVE=y
+CONFIG_ZONE_DEVICE=y
+CONFIG_DEVICE_PRIVATE=y
+CONFIG_I2C=y
+CONFIG_CGROUPS=y

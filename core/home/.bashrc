@@ -1,0 +1,2 @@
+alias ls='ls --color=auto' grep='grep --color=auto'
+. ~/.profile

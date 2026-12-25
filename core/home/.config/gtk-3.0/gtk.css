@@ -1,0 +1,31 @@
+/* #12141c and #1b1e29 are special: the display server turns exactly these into glass. */
+@define-color theme_bg_color #12141c;
+@define-color theme_base_color #12141c;
+@define-color theme_fg_color #eceef6;
+@define-color theme_text_color #eceef6;
+@define-color theme_selected_bg_color #3d5bd9;
+* { outline-color: transparent; }
+window, .background, box, grid, paned, stack, notebook, notebook > stack, viewport, scrolledwindow, toolbar, .toolbar, statusbar, infobar,
+menubar, .menubar, headerbar, .titlebar, textview, textview text, textview border, .view, iconview, treeview, list, .sidebar, .sidebar .view { background-color: #12141c; background-image: none; color: #eceef6; border-color: #262a38; box-shadow: none; text-shadow: none; }
+menubar, .menubar, toolbar, .toolbar { background-color: #12141c; border: none; padding: 2px 6px; }
+menubar > menuitem { padding: 5px 9px; border-radius: 7px; color: #c3c8d8; }
+menubar > menuitem:hover { background-color: #2a2f40; color: #ffffff; box-shadow: none; }
+menu, .menu, .context-menu, popover, popover.background { background-color: #1a1d28; color: #eceef6; border: 1px solid #343a4e; padding: 5px; }
+menu menuitem, .menu menuitem { padding: 6px 10px; border-radius: 6px; }
+menu menuitem:hover, popover modelbutton:hover { background-color: #3d5bd9; color: #ffffff; }
+entry, spinbutton, searchentry { background-color: #1b1e29; background-image: none; color: #ffffff; border: 1px solid #30364a; border-radius: 9px; box-shadow: none; caret-color: #7aa2ff; min-height: 30px; }
+entry:focus { border-color: #7aa2ff; }
+button { background-color: #232735; background-image: none; color: #eceef6; border: 1px solid #30364a; border-radius: 9px; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none; }
+button:hover { background-color: #2f3548; }
+button:checked, button:active, button.suggested-action { background-color: #3d5bd9; border-color: #5673ea; color: #ffffff; }
+button.flat, toolbar button, headerbar button { background-color: transparent; border-color: transparent; }
+toolbar button:hover, button.flat:hover { background-color: #2a2f40; }
+separator, paned > separator { background-color: #262a38; background-image: none; min-width: 1px; min-height: 1px; }
+scrollbar, scrollbar trough { background-color: #12141c; border: none; }
+scrollbar slider { background-color: #454c64; border-radius: 9px; min-width: 6px; min-height: 30px; border: 3px solid transparent; }
+scrollbar slider:hover { background-color: #6b7596; }
+selection, *:selected, textview text selection, entry selection { background-color: #3d5bd9; color: #ffffff; }
+treeview header button, treeview.view header button { background-color: #12141c; border: none; border-bottom: 1px solid #262a38; border-radius: 0; color: #a9aec0; }
+textview { caret-color: #7aa2ff; }
+vte-terminal { padding: 10px 12px; }
+tooltip, tooltip.background { background-color: #1a1d28; color: #eceef6; border-radius: 8px; border: 1px solid #343a4e; }

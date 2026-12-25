@@ -1,0 +1,6 @@
+# Chromium and Firefox as packages; Ubuntu itself only has them as snaps.
+Types: deb
+URIs: https://ppa.launchpadcontent.net/xtradeb/apps/ubuntu
+Suites: resolute
+Components: main
+Signed-By: /etc/apt/keyrings/xtradeb.asc

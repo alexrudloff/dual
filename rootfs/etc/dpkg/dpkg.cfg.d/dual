@@ -1,0 +1,25 @@
+force-unsafe-io
+# No manuals, and texts only in the languages one can choose (core/src/words.rs).
+path-exclude=/usr/share/man/*
+path-exclude=/usr/share/info/*
+path-exclude=/usr/share/doc/*
+path-include=/usr/share/doc/*/copyright
+path-exclude=/usr/share/lintian/*
+path-exclude=/usr/share/locale/*
+path-include=/usr/share/locale/locale.alias
+path-include=/usr/share/locale/de/*
+path-include=/usr/share/locale/es/*
+path-include=/usr/share/locale/fr/*
+path-include=/usr/share/locale/it/*
+path-include=/usr/share/locale/pt/*
+path-include=/usr/share/locale/pt_BR/*
+# Of compilers and the browser only what builds and runs programs.
+path-exclude=/usr/libexec/gcc/*/lto1
+path-exclude=/usr/bin/*lto-dump*
+path-exclude=/usr/lib/*/lib*san.so*
+path-exclude=/usr/lib/gcc/*/lib*san*
+path-exclude=/usr/lib/rust-*/bin/rustdoc
+path-exclude=/usr/bin/rustdoc*
+path-exclude=/usr/lib/rust-*/bin/wasm-component-ld
+path-exclude=/usr/share/coreutils/locales/*
+path-exclude=/usr/lib/chromium/libVkLayer_khronos_validation.so

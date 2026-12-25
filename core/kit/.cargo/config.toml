@@ -1,0 +1,12 @@
+# Every app shares what is compiled once: only its own code is built, in a quarter of a second.
+[build]
+target-dir = ".build"
+rustflags = ["-Clink-arg=-fuse-ld=lld"]
+[profile.release]
+debug = false
+strip = true
+incremental = true
+panic = "abort"
+[profile.release.package."*"]
+opt-level = 3
+incremental = false

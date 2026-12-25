@@ -1,0 +1,80 @@
+#!/bin/sh
+# Dual: build and run the VM, work on it, and bridge its MCP server to stdio.
+set -e
+cd "$(dirname "$(realpath "$0")")"
+[ -f .env ] && . ./.env
+PORT=${DUAL_PORT:-7779} CPUS=${DUAL_CPUS:-6} MEM=${DUAL_MEM:-6G}
+R=${DUAL_RUN:-run/home}
+host=$(uname -m | sed 's/aarch64/arm64/; s/x86_64/amd64/') KIND=${DUAL_KIND:-$host}
+# arm64, amd64, or one of them with more in it (a file in kernel/), such as amd64-nvidia.
+kind() { KIND=$1 ARCH=${1%%-*} WITH=${1#"${1%%-*}"} O=out/$1; WITH=${WITH#-}; }
+kind "$KIND"
+up() { [ -f $R/pid ] && kill -0 "$(cat $R/pid)" 2>/dev/null; }
+ask() { python3 core/ask.py "$PORT" "$@"; }
+start() {
+  up && return 0
+  # A disk keeps pointing at the build it was made from, so builds are never overwritten.
+  base=$(ls -t $O/base*.qcow2 2>/dev/null | head -1)
+  [ -n "$base" ] || { echo "run ./dual build first" >&2; exit 1; }
+  mkdir -p run $R
+  [ -f $R/disk.qcow2 ] || qemu-img create -q -f qcow2 -b "$PWD/$base" -F qcow2 $R/disk.qcow2
+  [ -f $R/skills.qcow2 ] || qemu-img create -q -f qcow2 $R/skills.qcow2 4G
+  case $ARCH in
+    arm64) set -- "$1" qemu-system-aarch64 -M virt; tty=ttyAMA0 ;;
+    amd64) set -- "$1" qemu-system-x86_64 -M q35,vmport=off -nodefaults; tty=ttyS0 ;;
+  esac
+  mac= display=gtk
+  [ "$(uname)" != Darwin ] || { mac="$PWD/run/mac.dylib" display=cocoa,zoom-to-fit=on; [ "$mac" -nt mac.m ] || clang -dynamiclib -framework Foundation -framework Hypervisor -o "$mac" mac.m; }
+  [ "$1" = --headless ] && display=none; shift
+  # The other kind of processor is only imitated: good for a look, not for work.
+  if [ "$ARCH" != "$host" ]; then fast="tcg,thread=multi -cpu max"; elif [ -n "$mac" ]; then fast="hvf -cpu host"; else fast="kvm -cpu host"; fi
+  # A graphics card of a Linux host, by its PCI address (0000:01:00.0), once it belongs to vfio-pci there.
+  # Linux sets tables and buffers aside as for a big server; a real card may need the buffers.
+  small="dhash_entries=131072 ihash_entries=65536"
+  if [ -n "$DUAL_GPU" ]; then set -- "$@" -device "vfio-pci,host=$DUAL_GPU"; else small="$small swiotlb=512"; fi
+  # Not with nohup: macOS does not let that pass the library on.
+  trap '' HUP
+  DYLD_INSERT_LIBRARIES="$mac" "$@" -name dual -accel $fast -smp "$CPUS" -m "$MEM" \
+    -kernel "${DUAL_KERNEL:-$O/Image}" -append "root=/dev/vda rootfstype=ext4 rw console=$tty quiet $small" \
+    -drive file=$R/disk.qcow2,if=none,id=d,discard=unmap -device virtio-blk-pci,drive=d \
+    -drive file=$R/skills.qcow2,if=none,id=s -device virtio-blk-pci,drive=s \
+    -netdev user,id=n,hostfwd=tcp:127.0.0.1:"$PORT"-:7778 -device virtio-net-pci,netdev=n,romfile= \
+    -device virtio-gpu-pci,xres=1920,yres=1080 -device virtio-tablet-pci -device virtio-keyboard-pci \
+    -device virtio-balloon-pci,free-page-reporting=on -device virtio-rng-pci -display "$display" -serial file:$R/console.log -monitor unix:$R/monitor,server,nowait \
+    </dev/null >$R/qemu.log 2>&1 &
+  echo $! > $R/pid
+  # QEMU accepts connections before the guest does, so this waits for an actual reply.
+  ask ready $([ "$ARCH" = "$host" ] && echo 30 || echo 300) || { cat $R/qemu.log >&2; echo "the VM did not come up; see $R/console.log" >&2; exit 1; }
+}
+stop() {
+  up || return 0
+  ask run "sync; poweroff" >/dev/null 2>&1 &
+  for i in $(seq 60); do up || break; sleep 0.05; done
+  up && kill "$(cat $R/pid)"
+  while up; do sleep 0.05; done
+  rm -f $R/pid
+}
+case "$1" in
+  build)
+    kind "${2:-$KIND}"
+    [ "$ARCH" = "$host" ] || { echo "$ARCH is built on a computer with that processor" >&2; exit 2; }
+    # A throwaway Linux builder; `limactl delete dual-build` reclaims its disk.
+    mkdir -p $O/next
+    limactl list -q | grep -qx dual-build || {
+      gb=$(( $(sysctl -n hw.memsize 2>/dev/null || awk '/^MemTotal/{print $2 * 1024}' /proc/meminfo) >> 31 )) # half of what there is
+      limactl create --tty=false --name=dual-build --cpus="$(getconf _NPROCESSORS_ONLN)" --memory=$((gb > 16 ? 16 : gb)) --disk=40 --mount-only "$PWD:w" template:default
+    }
+    limactl start --tty=false dual-build
+    trap 'limactl stop dual-build' EXIT
+    # Old layers pile up until nothing fits.
+    limactl shell dual-build sh -c '[ "$(df --output=pcent / | tail -1 | tr -dc 0-9)" -lt 60 ] || nerdctl builder prune -af | tail -1'
+    limactl shell --workdir "$PWD" dual-build nerdctl build --progress=plain --platform "linux/$ARCH" --build-arg "WITH=$WITH" --output "type=local,dest=$O/next" .
+    mv $O/next/base.qcow2 "$O/base-$(date +%Y%m%d-%H%M%S).qcow2"; mv $O/next/* $O/; rmdir $O/next ;;
+  start) start "$2"; echo "Dual is up (MCP on 127.0.0.1:$PORT)" ;;
+  stop) stop ;;
+  reset) stop; rm -f $R/disk.qcow2 ;; # keeps $R/skills.qcow2
+  status) up && echo running || echo stopped ;;
+  dev) start; ask dev ;;
+  mcp) start --headless >&2; exec nc 127.0.0.1 "$PORT" ;;
+  *) echo "usage: dual build [arm64|amd64|arm64-nvidia|amd64-nvidia] | start [--headless] | stop | reset | status | dev | mcp" >&2; exit 2 ;;
+esac

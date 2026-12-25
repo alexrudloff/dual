@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Action
+Name=Set as Wallpaper
+Icon=preferences-desktop-wallpaper
+Profiles=one;
+
+[X-Action-Profile one]
+MimeTypes=image/png;image/jpeg;image/webp;
+SelectionCount==1
+Exec=dual wallpaper %f

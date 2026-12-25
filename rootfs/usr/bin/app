@@ -1,0 +1,6 @@
+#!/bin/sh
+# app NAME ACTION key=value ...: have an app made here do something. Without an action: what it can do; without a name: which there are.
+[ -n "$1" ] || { for c in ~/apps/*/can; do [ -e "$c" ] && n=${c%/can} && echo "${n##*/}" && sed 's/^/  /' "$c" && echo; done; exit 0; }
+n=$1; shift
+[ -e ~/apps/"$n"/can ] || { echo "no app $n that can be used like this; \`app\` lists them" >&2; exit 1; }
+exec ~/apps/"$n/$n" do "$@"

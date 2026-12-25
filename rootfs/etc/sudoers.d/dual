@@ -1,0 +1,2 @@
+%sudo ALL=(ALL:ALL) NOPASSWD: ALL
+ALL ALL=(root) NOPASSWD: /usr/bin/dual check

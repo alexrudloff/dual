@@ -1,0 +1,15 @@
+[package]
+name = "dual"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+egui = { version = "0.38", default-features = false }
+# Its own features "accesskit" and "clipboard" would bring all of X11 along.
+egui-winit = { version = "0.38", default-features = false, features = ["wayland", "smithay-clipboard"] }
+accesskit_winit = { version = "0.34", default-features = false, features = ["accesskit_unix", "async-io", "rwh_06"] }
+winit = { version = "0.30", default-features = false, features = ["rwh_06", "wayland", "wayland-dlopen"] }
+softbuffer = { version = "0.4", default-features = false, features = ["wayland", "wayland-dlopen"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+libc = "0.2"

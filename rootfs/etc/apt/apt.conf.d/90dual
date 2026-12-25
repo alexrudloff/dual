@@ -1,0 +1,9 @@
+APT::Install-Recommends "false";
+APT::Color "false";
+Acquire::Languages "none";
+Acquire::Queue-Mode "access";
+Dpkg::Options { "--force-confdef"; "--force-confold"; };
+Dpkg::Use-Pty "false";
+DPkg::Lock::Timeout "120";
+Binary::apt::APT::Keep-Downloaded-Packages "false";
+APT::Keep-Downloaded-Packages "false";

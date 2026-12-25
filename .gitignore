@@ -1,0 +1,5 @@
+/out/
+/run/
+/.env
+__pycache__/
+core/target/

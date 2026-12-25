@@ -1,0 +1,11 @@
+[package]
+name = "NAME"
+version = "0.1.0"
+edition = "2021"
+
+[package.metadata.dual]
+title = "TITLE"
+about = "What it does, in a few words"
+
+[dependencies]
+dual = { path = "../.kit" }
