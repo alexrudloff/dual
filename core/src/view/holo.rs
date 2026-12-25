@@ -52,7 +52,9 @@ fn short(n: u64) -> String { if n >= 1_000_000 { format!("{:.1}M", n as f32 / 1e
 impl State {
     /// Returns whether it is in motion.
     pub(super) fn activity_pane(&mut self, c: &mut Canvas, soft: &Canvas, area: Rect, dt: f32) -> bool {
-        let r = self.sheet(c, soft, area);
+        // The prompt has a place of its own between the tabs and the sheet.
+        const PROMPT: i32 = 70;
+        let r = self.sheet(c, soft, (area.0, area.1 + PROMPT, area.2, area.3 - PROMPT));
         let hub = self.hub.clone();
         let kept: Vec<String> = hub.book.lock().unwrap().agents.iter().map(|k| k.name.clone()).collect();
         let (agents, burn, all) = (hub.agents.lock().unwrap(), hub.burn.lock().unwrap(), hub.traces.lock().unwrap());
@@ -73,6 +75,10 @@ impl State {
             if deep < 6 { next.extend(who.iter().enumerate().rev().filter(|(_, w)| boss(&w.1).as_ref() == Some(who[i].0)).map(|(j, _)| (j, deep + 1, Some(me)))); }
         }
         let busy = who.iter().filter(|(n, g)| works(n, g)).count();
+
+        // Whoever can be told something; the one that was picked may have left.
+        self.view.crew = rows.iter().filter(|r| r.1.is_some()).map(|r| r.0.clone()).collect();
+        if !self.view.crew.contains(&self.view.to) { self.view.to.clear(); }
 
         let left = if r.2 < 700 { 0 } else { 300 };
         let mut core = (0.0, 0.0);
@@ -150,7 +156,8 @@ impl State {
             let color = self.actors.get(*n).map_or(COLD, |a| a.color);
             let q = (x - 10, y, w + 20, tall - 4);
             let my = y + tall / 2 - 29;
-            if self.on(q) { c.round(q.0, q.1, q.2, q.3, 10, WHITE, 16); }
+            let picked = **n == self.view.to;
+            if picked { c.round(q.0, q.1, q.2, q.3, 10, color, 26); c.rim(q.0, q.1, q.2, q.3, 10, color, 120); } else if self.on(q) { c.round(q.0, q.1, q.2, q.3, 10, WHITE, 16); }
             c.round(x, my + 12, 9, 9, 4, color, a);
             let e = c.text((x + 20) as f32, my + 21, Face::Bold, 14.5, color, a, n);
             // Names are used again: only what this one did counts.
@@ -159,7 +166,11 @@ impl State {
                 Some(g) => (match g.is { Is::Working if g.doing == "Thinking" => all.iter().rev().take(200).find(|e| e.who == **n && e.kind == "thought" && e.n > first.0).map_or("Thinking".into(), |e| e.what.split_whitespace().collect::<Vec<_>>().join(" ")), Is::Working => g.doing.clone(), _ => g.result.lines().next().filter(|l| !l.is_empty()).unwrap_or(match g.is { Is::Done if g.task.is_empty() => "Ready", Is::Done => "Done", Is::Failed => "Failed", _ => "Stopped" }).to_string() }, if g.src.model.is_empty() { g.src.name.clone() } else { g.src.model.clone() }, match g.tokens.0 + g.tokens.1 { 0 => String::new(), n => short(n) }),
                 None => (if on { "Working in a window" } else { "Quiet" }.to_string(), "from outside".into(), String::new()),
             };
+            // On the left who it is, to talk to; on the right what they did, to look into.
+            let me = (q.0, q.1, lx - 12 - q.0, q.3);
+            let ask = g.is_some() && self.on(me);
             hits.push((q, Hit::Set(format!("seek\t{n}"))));
+            if g.is_some() { hits.push((me, Hit::Set(format!("to\t{}", if picked { "" } else { n.as_str() })))); }
             // Each thing it did is a block, as long as it took; the mouse on one says what it was, a click opens it.
             let room = (lx - 24) as f32;
             let mut said = (what, WHITE);
@@ -186,7 +197,7 @@ impl State {
                 hits.push(((b.0 - 2, b.1 - 4, b.2 + 4, b.3 + 8), Hit::Set(format!("trace\t{}\tgo", e.n))));
             }
             let tw = if tokens.is_empty() { 0.0 } else { width(Face::Text, 12.0, &format!("{tokens} tokens")) + 14.0 };
-            c.text(e + 9.0, my + 21, Face::Text, 12.0, SOFT, a * 9 / 10, &fit(Face::Text, 12.0, &on_what, room - tw - e - 9.0));
+            c.text(e + 9.0, my + 21, Face::Text, 12.0, if ask && !picked { WHITE } else { SOFT }, a * 9 / 10, &fit(Face::Text, 12.0, if ask && !picked { "Click to message" } else { &on_what }, room - tw - e - 9.0));
             if tw > 0.0 { c.text(room - tw + 14.0, my + 21, Face::Text, 12.0, SOFT, a * 9 / 10, &format!("{tokens} tokens")); }
             c.text((x + 20) as f32, my + 41, Face::Text, 13.0, said.1, a * 19 / 20, &fit(Face::Text, 13.0, &said.0, room - (x + 20) as f32));
             // What it is looking at, live: its window around its cursor, large enough to read.
@@ -216,6 +227,7 @@ impl State {
             self.view.ui.push(q);
         }
         self.view.ui.extend(hits);
+        self.prompt(c, soft, area.1 + 4);
         busy > 0 || spinning
     }
 }

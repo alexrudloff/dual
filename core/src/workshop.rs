@@ -172,7 +172,7 @@ pub fn tool(hub: &Arc<Hub>, me: &str, a: &Value) -> Res<String> {
             let d = dir().join(n);
             if what == "undo" { if !earlier(n) { return Err("there is no earlier one".into()) } let o = sh("rm -rf src icon.svg && cp -r .before/. .").current_dir(&d).output()?; if !o.status.success() { return Err(tail(&o.stderr).into()) } }
             if what == "build" { write(&d, a)?; }
-            let o = sh("exec 2>&1; exec timeout 600 cargo build --release -q --color never --message-format short").current_dir(&d).output()?;
+            let o = hub.output(me, sh("exec 2>&1; exec timeout 600 cargo build --release -q --color never --message-format short").current_dir(&d))?;
             if !o.status.success() {
                 // The short form says where; the long form of the first few says why.
                 let long = sh("exec 2>&1; cargo build --release -q --color never | grep -vE '^ *= note|^ *\\|$' | head -70").current_dir(&d).output()?;

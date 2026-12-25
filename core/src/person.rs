@@ -190,10 +190,15 @@ impl State {
             }
         }
     }
-    pub fn typing(&self) -> bool { self.view.menu.is_some() || self.meeting() || (self.desk == Desk::Agents && self.zoom.is_none() && self.view.pane > 1) }
+    pub fn typing(&self) -> bool { self.view.menu.is_some() || self.meeting() || (self.desk == Desk::Agents && self.zoom.is_none() && self.view.pane != 1) }
+    /// What was copied, if this key pastes it.
+    fn clipping(&self, key: u32) -> Option<String> {
+        if keys::letter(key) != 'v' || self.mods & 68 == 0 { return None }
+        self.clips.get("").and_then(|c| c.1.iter().find(|t| t.0.starts_with("text/plain") || t.0 == "UTF8_STRING")).and_then(|t| t.1.get()).map(|b| String::from_utf8_lossy(b).trim().to_string())
+    }
     /// A key for the form on the agents' settings, or for the line above the schedules.
     pub fn typed(&mut self, key: u32, ch: Option<char>) {
-        let paste = if keys::letter(key) == 'v' && self.mods & 68 != 0 { self.clips.get("").and_then(|c| c.1.iter().find(|t| t.0.starts_with("text/plain") || t.0 == "UTF8_STRING")).and_then(|t| t.1.get()).map(|b| String::from_utf8_lossy(b).trim().to_string()) } else { None };
+        let paste = self.clipping(key);
         let (shift, ctrl) = (self.mods & 1 != 0, self.mods & 68 != 0);
         let v = &mut self.view;
         if let Some(f) = &mut v.form {
@@ -298,6 +303,15 @@ impl State {
             match key {
                 _ if v.pane == 3 && (v.form.is_some() || v.part == 1) => return self.typed(key, ch),
                 15 => { let n = (v.pane + if self.mods & 1 != 0 { 3 } else { 1 }) % 4; return self.set(&format!("pane\t{n}")) }
+                // The line on Activity: whatever is typed is for a new agent, or the one chosen with the arrows.
+                1 if v.pane == 0 => if v.tell.is_empty() { v.to.clear() } else { v.tell.clear() },
+                28 if v.pane == 0 && self.mods & 1 == 0 => return self.set("tell"),
+                103 | 105 | 106 | 108 if v.pane == 0 => {
+                    let n = v.crew.len() + 1;
+                    let i = v.crew.iter().position(|c| *c == v.to).map_or(0, |i| i + 1);
+                    v.to = match (i + if key > 105 { 1 } else { n - 1 }) % n { 0 => String::new(), i => v.crew[i - 1].clone() };
+                }
+                _ if v.pane == 0 => { let (ctrl, paste) = (self.mods & 68 != 0, self.clipping(key)); let t = &mut self.view.tell; if key == 28 { t.push('\n') } else { edit(t, key, ch, ctrl, paste) } }
                 1 if v.pane == 2 => { v.find.clear(); v.open = None; v.roll = 0; }
                 14 if v.pane == 2 => { v.find.pop(); v.roll = 0; }
                 _ => if let (Some(c), 2) = (ch, v.pane) { v.find.push(c); v.roll = 0; }

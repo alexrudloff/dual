@@ -548,7 +548,23 @@ def line():
     person(c, "k 57 29", *write("add up the numbers in /tmp/shop/*.txt and write only the total to /tmp/shop/total"), "s .1", *(["k 108"] if c("log") and any(e["who"] for e in c("log")) else []), "k 28", "s .2", "k 1")
     until(lambda: c("log")[-1]["is"] != "Working", "the agent", 60); e = c("log")[-1]
     assert c.sh("cat /tmp/shop/total").strip() == "42", e
-    print(f"ok line: told apart, folder kept, stopped; {e['who']} did a sum in files in {e['took']:.1f}s")
+    # From Activity: just typing starts a new agent each time, side by side; the arrows choose one to tell more.
+    n = len(c("log")); c("set", act="pane\t0"); person(c, "k 1", "k 1")
+    for w in "red", "blue": person(c, *write(f"write the word {w} to /tmp/shop/{w}"), "k 28", "s .3")
+    until(lambda: len(c("log")) == n + 2, "both are on it"); who = [x["who"] for x in c("log")[-2:]]; assert len(set(who)) == 2, who
+    until(lambda: all(x["is"] != "Working" for x in c("log")), "both are done", 60); assert c.sh("cat /tmp/shop/red; echo; cat /tmp/shop/blue").split() == ["red", "blue"], c("log")[-2:]
+    for _ in range(20):
+        if c("stats")["tell"][0] == who[0]: break
+        person(c, "k 106", "s .05")
+    person(c, *write("now write the word green to /tmp/shop/green"), "k 28"); until(lambda: len(c("log")) == n + 3 and c("log")[-1]["is"] != "Working", "it was told more", 60)
+    assert c("log")[-1]["who"] == who[0] and c.sh("cat /tmp/shop/green").strip() == "green" and c("stats")["tell"][1] == "", c("log")[-1]
+    # Its red button ends even a long command at once.
+    person(c, "k 1", *write("run the command: sleep 77"), "k 28"); until(lambda: c.sh("pgrep -fc '[s]leep 77'; true") != "0\n", "it sleeps")
+    who = c("log")[-1]["who"]; c("set", act=f"to\t{who}"); person(c, "s .2")
+    x, y, w, h = next(u for u in c("stats")["ui"] if u[4] == f'Set("halt\\t{who}")')[:4]; person(c, f"m {x + w // 2} {y + h // 2}", "d", "u")
+    until(lambda: c("log")[-1]["is"] == "Stopped" and c.sh("pgrep -fc '[s]leep 77'; true") == "0\n", "it stopped", 3)
+    c("view", desk="me")
+    print(f"ok line: told apart, folder kept, stopped; {e['who']} did a sum in files in {e['took']:.1f}s; two started and one told more on Activity")
 
 
 if __name__ == "__main__":

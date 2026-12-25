@@ -218,6 +218,17 @@ impl Hub {
     }
     /// Stop an agent and its team.
     pub fn stop(&self, name: &str) { for (n, g) in self.agents.lock().unwrap().iter_mut() { if g.is == Is::Working && (n == name || g.boss == name) { g.stop = true; if g.pid > 0 { unsafe { libc::kill(-(g.pid as i32), libc::SIGTERM); } } } } }
+    /// Runs a command for an agent. Stopping the agent ends it at once, with everything it started.
+    pub fn output(&self, me: &str, c: &mut Command) -> Res<std::process::Output> {
+        use std::os::unix::process::CommandExt;
+        let p = c.process_group(0).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+        let (id, (tx, rx)) = (p.id() as i32, mpsc::channel());
+        std::thread::spawn(move || { let _ = tx.send(p.wait_with_output()); });
+        loop {
+            match rx.recv_timeout(Duration::from_millis(100)) { Ok(r) => return Ok(r?), Err(mpsc::RecvTimeoutError::Disconnected) => return Err("the command failed".into()), _ => {} }
+            if self.agents.lock().unwrap().get(me).is_some_and(|g| g.stop) { unsafe { libc::kill(-id, libc::SIGTERM); } return Err("Stopped".into()) }
+        }
+    }
     fn doing(&self, name: &str, what: String) { if let Some(g) = self.agents.lock().unwrap().get_mut(name) { g.doing = what; } self.poke(); }
     fn spawn(self: &Arc<Self>, name: String) {
         let hub = self.clone();

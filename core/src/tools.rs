@@ -163,7 +163,7 @@ impl Hub {
                 } }
                 let t = a["timeout_s"].as_u64().unwrap_or(60).clamp(1, 1800);
                 let dir = self.cwd.lock().unwrap().clone();
-                let o = sh(&format!("exec 2>&1; exec timeout -k 2 {t} sh -c \"$CMD\"")).env("CMD", s("command")?).current_dir(dir).output()?;
+                let o = self.output(me, sh(&format!("exec 2>&1; exec timeout -k 2 {t} sh -c \"$CMD\"")).env("CMD", s("command")?).current_dir(dir))?;
                 let out = String::from_utf8_lossy(&o.stdout).to_string();
                 match o.status.code() { Some(0) if out.is_empty() => "ok, no output".into(), Some(0) => out, c => format!("{out}\n[exit {}]", c.unwrap_or(-1)) }
             }

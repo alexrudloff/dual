@@ -42,7 +42,7 @@ impl State {
         }
         self.search();
     }
-    /// A request from the person, to this agent or the main one; `app` is the one it is to change.
+    /// A request from the person, to this agent, a new one (""), or the main one; `app` is the one it is to change.
     fn put_to(&mut self, who: Option<String>, kind: Option<models::Source>, q: String, mut about: String, app: String, sees: Option<(u32, i32, i32)>) {
         // Nobody to ask yet: first the first start, then this.
         if self.hub.main().is_none() && !self.hub.sources.lock().unwrap().iter().any(|s| s.ready()) { self.view.menu = None; self.set("f-hello"); if let Some(x) = &mut self.view.form { x.put("ask", &q); } return }
@@ -50,7 +50,10 @@ impl State {
         let (hub, who) = (self.hub.clone(), who.or_else(|| if kind.is_none() { self.hub.main() } else { None }));
         std::thread::spawn(move || {
             if let Some(s) = sees { about += &hub.seen(s); }
-            if let Ok(n) = hub.request(who.as_deref(), kind, &q, &about) { if !app.is_empty() { if let Some(g) = hub.agents.lock().unwrap().get_mut(&n) { g.app = app; } } }
+            match hub.request(who.as_deref(), kind, &q, &about) {
+                Ok(n) => if !app.is_empty() { if let Some(g) = hub.agents.lock().unwrap().get_mut(&n) { g.app = app; } },
+                Err(e) => { let _ = hub.ask(json!({ "cmd": "say", "who": "", "text": e.to_string() })); }
+            }
             hub.poke();
         });
     }
@@ -192,6 +195,12 @@ impl State {
                 if self.desk != Desk::Agents { self.switch(Desk::Agents); }
                 (self.view.pane, self.view.roll, self.zoom, self.view.watch, self.view.menu) = (at(1).parse().unwrap_or(0).min(3), 0, None, false, None);
                 if self.view.pane == 3 { self.look_for_models(); }
+            }
+            "to" => self.view.to = at(1).into(),
+            "halt" => self.hub.stop(at(1)),
+            "tell" => {
+                let q = std::mem::take(&mut self.view.tell).trim().to_string();
+                if !q.is_empty() { self.put_to(Some(self.view.to.clone()), None, q, String::new(), String::new(), None); }
             }
             "window" => { self.set("pane\t1"); self.zoom = at(1).parse().ok(); }
             "sift" => (self.view.sift, self.view.roll) = (at(1).parse().unwrap_or(0), 0),

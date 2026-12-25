@@ -51,7 +51,9 @@ pub struct View {
     /// The agents' desktop: which tab, where its slider is, how far it is scrolled, what is looked for in the traces, which kind, and which one is open.
     pub pane: usize, slide: f32, pub roll: i32, pub find: String, pub sift: usize, pub open: Option<u64>, found: (String, Vec<usize>), reactor: holo::Loop,
     /// Settings: which part, what is being filled in, what is typed for a schedule, and since when that is being made.
-    pub part: usize, pub form: Option<form::Form>, pub quick: String, pub wait: Option<Instant>, looks: HashMap<String, ((u64, i32, i32), Canvas)>,
+    pub part: usize, pub form: Option<form::Form>, pub quick: String,
+    /// What is typed on Activity, for whom (nobody: a new agent), and who there is to choose from.
+    pub tell: String, pub to: String, pub crew: Vec<String>, pub wait: Option<Instant>, looks: HashMap<String, ((u64, i32, i32), Canvas)>,
     /// Where the light of the front window comes from: the mouse, when all was last drawn.
     glow: (i32, i32), pub shoot: Option<Shoot>, pub thumb: Option<(Canvas, String, Instant)>, pub busy: HashSet<String>, pub note: Option<(String, String, Instant)>, pub ms: f32,
     pub lock: Option<Lock>, pub facts: Arc<Mutex<Facts>>, pub nets: Arc<Mutex<Option<settings::Nets>>>, walls: Arc<Mutex<Vec<(String, Option<Arc<Canvas>>)>>>, half: bool,
@@ -64,7 +66,7 @@ impl View {
     pub fn new() -> View {
         let mut apps = Apps::default();
         apps.scan();
-        View { wall: Canvas::new(0, 0), soft: Canvas::new(0, 0), worn: None, apps, glow: (0, 0), menu: None, pop: None, lift: None, dock: std::fs::read_to_string(dock_file()).map_or_else(|_| PINNED.map(String::from).to_vec(), |t| t.lines().map(String::from).collect()), anims: HashMap::new(), cards: HashMap::new(), done: HashMap::new(), ripples: vec![], ui: vec![], last: Instant::now(), enter: 1.0, load: VecDeque::from(vec![0.0; 30]), cpu: (0, 0), mem: (0.0, 1.0), disk: (0.0, 1.0), watch: false, pane: 0, slide: 0.0, roll: 0, find: String::new(), sift: 0, open: None, found: Default::default(), reactor: Default::default(), part: 0, form: None, quick: String::new(), wait: None, looks: HashMap::new(), shoot: None, thumb: None, busy: HashSet::new(), note: None, ms: 0.0, lock: None, facts: Default::default(), nets: Default::default(), walls: Default::default(), half: settings::get("clock").as_deref() == Some("12") }
+        View { wall: Canvas::new(0, 0), soft: Canvas::new(0, 0), worn: None, apps, glow: (0, 0), menu: None, pop: None, lift: None, dock: std::fs::read_to_string(dock_file()).map_or_else(|_| PINNED.map(String::from).to_vec(), |t| t.lines().map(String::from).collect()), anims: HashMap::new(), cards: HashMap::new(), done: HashMap::new(), ripples: vec![], ui: vec![], last: Instant::now(), enter: 1.0, load: VecDeque::from(vec![0.0; 30]), cpu: (0, 0), mem: (0.0, 1.0), disk: (0.0, 1.0), watch: false, pane: 0, slide: 0.0, roll: 0, find: String::new(), sift: 0, open: None, found: Default::default(), reactor: Default::default(), part: 0, form: None, quick: String::new(), tell: String::new(), to: String::new(), crew: vec![], wait: None, looks: HashMap::new(), shoot: None, thumb: None, busy: HashSet::new(), note: None, ms: 0.0, lock: None, facts: Default::default(), nets: Default::default(), walls: Default::default(), half: settings::get("clock").as_deref() == Some("12") }
     }
     /// The wallpaper changed.
     pub fn paper(&mut self) { self.worn = None; self.done.clear(); }
