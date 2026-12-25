@@ -128,3 +128,9 @@ Here:
 ## Security
 
 There is none to speak of yet, on purpose. The MCP port listens on 127.0.0.1 of the Mac without a password and gives full control of the VM, root included. The VM reaches the internet, and this Mac's localhost at 10.0.2.2.
+
+## License
+
+Copyright (C) 2026 Alex Rudloff. Open source under the [GNU Affero General Public License, version 3](LICENSE): use it, change it and share it, but a version you hand out or run as a service for others has to be open under the same license. For other terms, ask.
+
+Contributions are welcome, but are only merged with written permission for the owner to also license them under other terms.
