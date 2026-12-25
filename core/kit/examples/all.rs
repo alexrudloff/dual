@@ -39,7 +39,7 @@ impl App for All {
             _ => { side(ui, 150.0, |ui| { row(ui, true, "Inbox", "3"); row(ui, false, "Later", ""); }); card(ui, |ui| { title(ui, "A Card"); soft(ui, "with soft text"); let _ = named(ui.button("⌫"), "Delete"); let _ = button_of(ui, "7", 60.0, 40.0, CARD); }); empty(ui, "No Expenses Yet", "Add the first one with New."); }
         }
         let _ = (BACK, CARD, WHITE, SOFT, BLUE, GREEN, RED, AGENT, on(BLUE));
-        if false { let _ = (ask(ui, "x"), number("1,5"), tint(1), Day::of(2026, 12, 24).month(1).week() + 7 - Day::today(), Day::read("today").map(|d| (d.date(), d.weekday(), d.month_name()))); }
+        if false { let _ = (ask(ui, "x"), tool("windows", json!({})), number("1,5"), tint(1), Day::of(2026, 12, 24).month(1).week() + 7 - Day::today(), Day::read("today").map(|d| (d.date(), d.weekday(), d.month_name()))); }
     }
 }
 fn main() {

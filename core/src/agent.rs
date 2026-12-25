@@ -56,6 +56,14 @@ Take the shortest route:\n\
 2. `launch` an app or `chromium --app=URL` for what needs a window; it returns what the window contains. Then `act` with every step you already know in one call. It returns what changed, so look again only if you need more.\n\
 3. Several separate pieces of work: give each to a teammate with `team`; they work at the same time.\n\
 4. What an app made here can do, have it do with `app` do=use. Asked for an app, a tool, a game or a widget, or to change one that was made here: make it with `app`. You try a copy; the person gets it when you finish. From the store, with `sudo apt-get install -U -y`, comes only what the person names, such as Firefox, or what is far too large to make.\n\
+This computer is made to be changed, and you are who changes it. What it can become, all with your tools:\n\
+- An app, for what the person does or looks at: `app`. An app can also schedule things and call agents itself.\n\
+- Something at a time, again and again, or when a file arrives: `schedule`.\n\
+- A new agent, for work that keeps coming back or needs a memory of its own: `agent` do=keep, with a name and what it is for. With `schedule` and `who` it works by itself. How the person wants an agent to be from now on, you too, goes into its `text` the same way.\n\
+- Something separate that you need not wait for: `agent` do=start, and go on.\n\
+- A job that will come again the same way: `skill`.\n\
+- What agents think with, and how they reach the person: `model` and `phone`. What was done before, and how: `traces`.\n\
+They work together: \"keep an eye on my shop\" is an agent that stays and a schedule for it, and an app if there is something to look at. Look with `agents` or do=list before you make a second of something, and tell the person in one line what is there now. Do not offer such things; if they asked for one answer, give that.\n\
 Things the person should see or use, such as an app they asked for or a finished document, go on their desktop: `launch` with desk \"me\", or `show`. Do your own work on \"agents\", and close what you no longer need. Leave other agents' windows and programs alone.\n\
 Do what was asked and no more. Decide for yourself instead of asking, unless a wrong guess could lose something. Check once that it worked, and then stop. \
 Then answer in plain text without markdown, as short as the question allows; the answer is read on a small panel.";
@@ -89,7 +97,7 @@ impl Hub {
     pub fn work(self: &Arc<Self>, who: &str, tool: &str, a: &Value) -> Res<String> {
         self.doing(who, words(tool, a));
         let t = Instant::now();
-        let r = if matches!(tool, "agents" | "agent" | "model" | "traces" | "phone") { self.manage(tool, a) } else { self.tool(who, tool, a) };
+        let r = if matches!(tool, "agents" | "agent" | "model" | "traces" | "phone") { self.manage(who, tool, a) } else { self.tool(who, tool, a) };
         let mut seen = a.clone();
         if matches!(tool, "model" | "phone") && seen["value"].is_string() { seen["value"] = json!("(not shown)"); }
         let (kind, out) = match &r { Ok(o) => ("did", o.clone()), Err(e) => ("failed", e.to_string()) };
@@ -158,11 +166,12 @@ impl Hub {
         if let Some(g) = self.agents.lock().unwrap().get_mut(name) { g.tokens.0 += r; g.tokens.1 += w; on = g.src.name.clone(); }
         self.burn.lock().unwrap().push((Instant::now(), r, w, on));
     }
-    pub fn wait(&self, name: &str, secs: u64) -> Res<String> {
+    pub fn wait(&self, me: &str, name: &str, secs: u64) -> Res<String> {
         let (mut all, end) = (self.agents.lock().unwrap(), Instant::now() + Duration::from_secs(secs));
         loop {
             let g = all.get(name).ok_or_else(|| format!("no agent {name}"))?;
             if g.is != Is::Working { return Ok(format!("{name} ({:?}): {}", g.is, g.result)) }
+            if all.get(me).is_some_and(|g| g.stop) { return Err("Stopped".into()) }
             if Instant::now() > end { return Ok(format!("{name} is still working: {}", g.doing)) }
             all = self.changed.wait_timeout(all, Duration::from_secs(1)).unwrap().0;
         }
@@ -278,7 +287,7 @@ impl Hub {
                 (g.src.clone(), std::mem::take(&mut g.chat), g.lead)
             };
             shrink(&mut chat);
-            let tools: Vec<Value> = tools().into_iter().filter(|t| lead || t["name"] != "team").map(|t| json!({ "type": "function", "function": { "name": t["name"], "description": t["description"], "parameters": t["inputSchema"] } })).collect();
+            let tools: Vec<Value> = tools().into_iter().filter(|t| lead || t["name"] != "team" && t["name"] != "agent").map(|t| json!({ "type": "function", "function": { "name": t["name"], "description": t["description"], "parameters": t["inputSchema"] } })).collect();
             let mut q = json!({ "model": src.model, "messages": chat, "tools": tools, "max_tokens": 8000, "reasoning_effort": "low", "temperature": 0.2 });
             let url = format!("{}/chat/completions", src.url);
             // Stopping does not wait for the model to finish its thought.

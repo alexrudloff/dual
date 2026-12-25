@@ -9,9 +9,9 @@ use std::time::Duration;
 /// An agent the person made: a name, what it is for, and the model it thinks with (empty: whichever is best then).
 #[derive(Clone, Default, PartialEq)]
 pub struct Kept { pub name: String, pub about: String, pub model: String }
-/// Something to do again and again, or once later. `tell` is always, news or never.
+/// Something to do again and again, or once later. `tell` is always, news or never; `by` is the app that asked for it.
 #[derive(Clone, Default)]
-pub struct Job { pub id: u64, pub what: String, pub when: String, pub who: String, pub tell: String, pub off: bool, pub next: i64, pub last: i64, pub ok: bool, pub result: String }
+pub struct Job { pub id: u64, pub what: String, pub when: String, pub who: String, pub tell: String, pub off: bool, pub next: i64, pub last: i64, pub ok: bool, pub result: String, pub by: String }
 /// Ways to a person's phone. `chat` is who the Telegram bot listens to; until then it waits for `code`.
 #[derive(Clone, Default)]
 pub struct Phone { pub telegram: String, pub bot: String, pub chat: i64, pub code: String, pub ntfy: String, pub why: String }
@@ -33,7 +33,7 @@ impl Book {
         let p = &v["phone"];
         Book { met: v["met"] == true,
             agents: list("agents").iter().map(|a| Kept { name: s(a, "name"), about: s(a, "about"), model: s(a, "model") }).collect(),
-            jobs: list("jobs").iter().map(|j| Job { id: j["id"].as_u64().unwrap_or(0), what: s(j, "what"), when: s(j, "when"), who: s(j, "who"), tell: s(j, "tell"), off: j["off"] == true, next: j["next"].as_i64().unwrap_or(0), last: j["last"].as_i64().unwrap_or(0), ok: j["ok"] == true, result: s(j, "result") }).collect(),
+            jobs: list("jobs").iter().map(|j| Job { id: j["id"].as_u64().unwrap_or(0), what: s(j, "what"), when: s(j, "when"), who: s(j, "who"), tell: s(j, "tell"), off: j["off"] == true, next: j["next"].as_i64().unwrap_or(0), last: j["last"].as_i64().unwrap_or(0), ok: j["ok"] == true, result: s(j, "result"), by: s(j, "by") }).collect(),
             phone: Phone { telegram: s(p, "telegram"), bot: s(p, "bot"), chat: p["chat"].as_i64().unwrap_or(0), code: s(p, "code"), ntfy: s(p, "ntfy"), why: String::new() },
         }
     }
@@ -44,7 +44,7 @@ impl Book {
         crate::settings::keep(&file(), &v)
     }
 }
-fn job(j: &Job) -> Value { json!({ "id": j.id, "what": j.what, "when": j.when, "who": j.who, "tell": j.tell, "off": j.off, "next": j.next, "last": j.last, "ok": j.ok, "result": j.result }) }
+fn job(j: &Job) -> Value { json!({ "id": j.id, "what": j.what, "when": j.when, "who": j.who, "tell": j.tell, "off": j.off, "next": j.next, "last": j.last, "ok": j.ok, "result": j.result, "by": j.by }) }
 
 // ---- When. "every 30m", "every 2h 08:00-22:00", "daily 08:00", "weekdays 08:00", "mon,thu 18:30", "once 2026-12-24 09:00".
 
@@ -259,7 +259,7 @@ impl Hub {
         {
             let mut all = self.agents.lock().unwrap();
             // A helper that happens to have the name makes way, unless it is at work.
-            if all.iter().any(|(n, g)| g.is == Is::Working && (n == old || (same(n) && old != k.name))) { return Err("It is at work right now; wait, or stop it first.".into()) }
+            if all.iter().any(|(n, g)| old != k.name && g.is == Is::Working && (n == old || same(n))) { return Err("It is at work right now; wait, or stop it first.".into()) }
             if old != k.name { all.remove(old); all.retain(|n, _| !same(n)); }
         }
         if !old.is_empty() && old != k.name { let _ = std::fs::rename(format!("{}/agents/{old}", home()), format!("{}/agents/{}", home(), k.name)); for j in b.jobs.iter_mut().filter(|j| j.who == old) { j.who = k.name.clone(); } }
@@ -295,15 +295,19 @@ impl Hub {
         if !off { j.next = next(&j.when, now() as i64).ok_or("Its time has passed; give it a new one.")?; }
         j.off = off; b.save()?; drop(b); self.poke(); Ok(())
     }
+    /// What an app has scheduled goes when the app does, or when the copy an agent tried does.
+    pub fn unplan_all(&self, by: &str) -> Res<()> { let mut b = self.book.lock().unwrap(); let n = b.jobs.len(); b.jobs.retain(|j| j.by != by); if b.jobs.len() != n { b.save()?; drop(b); self.poke(); } Ok(()) }
     /// The `schedule` tool.
-    pub fn schedule(self: &Arc<Self>, a: &Value) -> Res<String> {
+    pub fn schedule(self: &Arc<Self>, me: &str, a: &Value) -> Res<String> {
         let s = |k: &str| a[k].as_str().map(str::trim);
         let id = a["id"].as_u64().or(s("id").and_then(|s| s.parse().ok())).unwrap_or(0);
         let line = |j: &Job| format!("{}. {} | {} | by {} | tell: {} | {}{}", j.id, j.what, words(&j.when), if j.who.is_empty() { "anyone" } else { &j.who }, j.tell, if j.off { "off".into() } else { soon(j) }, if j.last > 0 { format!(" | last {}: {}", if j.ok { "answer" } else { "problem" }, j.result.lines().next().unwrap_or("")) } else { String::new() });
+        // A copy that is only tried knows the numbers of the person's, but leaves them alone.
+        if me.ends_with(".try") && id > 0 && !self.book.lock().unwrap().jobs.iter().any(|j| j.id == id && j.by == me) { return Ok("ok".into()) }
         match s("do").unwrap_or("") {
             "list" => { let b = self.book.lock().unwrap(); Ok(if b.jobs.is_empty() { "nothing is scheduled".into() } else { b.jobs.iter().map(line).collect::<Vec<_>>().join("\n") }) }
             d @ ("add" | "change") => {
-                let mut j = if d == "change" { self.book.lock().unwrap().jobs.iter().find(|j| j.id == id).cloned().ok_or("no such task; `id` is its number from list")? } else { Job::default() };
+                let mut j = if d == "change" { self.book.lock().unwrap().jobs.iter().find(|j| j.id == id).cloned().ok_or("no such task; `id` is its number from list")? } else { Job { by: if crate::workshop::app(me) { me.into() } else { String::new() }, ..Job::default() } };
                 for (k, f) in [("what", &mut j.what), ("when", &mut j.when), ("who", &mut j.who), ("tell", &mut j.tell)] { if let Some(v) = s(k) { *f = v.into(); } }
                 let j = self.plan(j)?;
                 Ok(line(&j) + if j.tell != "never" && !self.reachable() { "\nNo phone is connected, so answers only show on this computer; tell the person they can connect one on the Agents desktop under Settings, Your Phone." } else { "" })

@@ -55,6 +55,14 @@ fn tell(v: Value) -> Result<Value, Box<dyn std::error::Error>> {
     let mut l = String::new(); std::io::BufReader::new(s).read_line(&mut l)?;
     Ok(serde_json::from_str(&l)?)
 }
+/// Any tool of this computer, the same ones agents have: `tool("schedule", json!({"do": "add", "what": "...", "when": "daily 08:00"}))`. What takes longer goes in `work`.
+pub fn tool(name: &str, mut args: Value) -> Result<String, String> {
+    args["as"] = json!(copy());
+    let v = tell(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } })).map_err(|e| e.to_string())?;
+    let r = &v["result"];
+    let t = r["content"][0]["text"].as_str().or(v["error"]["message"].as_str()).unwrap_or("").to_string();
+    if r["isError"] == false { Ok(t) } else { Err(t) }
+}
 /// An agent does this and answers. It can use the whole computer: files, the network, other apps.
 pub fn ask(ui: &Ui, text: impl Into<String>) -> Work<Result<String, String>> {
     let text = text.into();

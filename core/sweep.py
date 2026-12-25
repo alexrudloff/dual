@@ -162,6 +162,12 @@ def right_clicks():
 @check
 def ask_from_first_screen(): act("f-say","reply with only the word plum"); until(lambda: "plum" in str(c("log")[-1:]).lower(),"answered",60)
 @check
+def hires():
+    n=m("agent",do="start",text="Make me an agent called Joy who tells me one new joke every weekday at 9 in the morning").split()[0]; m("agent",do="wait",name=n,timeout_s=90)
+    kept=[a["name"] for a in json.loads(m("agents"))["agents"] if a["kept"]]; jobs=m("schedule",do="list")
+    try: assert "Joy" in kept and "by Joy" in jobs and "09:00" in jobs, (kept,jobs)
+    finally: m("agent",do="dismiss",name="Joy")
+@check
 def a_team():
     n=m("agent",do="start",text="Use the `team` tool to give two helpers one task each: one says the capital of France, the other the capital of Peru. Then answer with both.").split()[0]; r=m("agent",do="wait",name=n,timeout_s=120); assert "Paris" in r and "Lima" in r,r; assert any(a["team_of"]==n for a in json.loads(m("agents"))["agents"]),"it used helpers"
 @check

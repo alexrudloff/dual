@@ -29,6 +29,15 @@ The first text is its name, the second what it takes (text, number, yes/no, day,
 
 **Slow work.** `work(ui, move || ...)` runs beside the window; keep it in your struct and call `.get()` on every frame until it is `Some`. For the web, run `curl` in it. `assist(ui, &mut self.help, "Sort Into Groups", || format!("..."))` is the button that has an agent do a part, with `help: Help` in your struct (`None` at first); it returns the answer once. Use it where judgement helps, never for what code can do; say exactly in which form to answer, and do not trust that it did.
 
+**The rest of the computer.** `tool("name", json!({...}))` is any tool you have yourself, by the same name and arguments, and gives `Result<String, String>`. An app can so do things while it is closed, or have agents work for it:
+```rust
+tool("schedule", json!({"do": "add", "what": "Find today's price of gold and put it in with `app` do=use, name=gold, action=add", "when": "daily 08:00", "tell": "never"})) // starts with "3. ", its number for change and remove
+tool("agent", json!({"do": "start", "text": "..."})) // goes on by itself
+tool("app", json!({"do": "use", "name": "calendar", "action": "add", "args": {"what": "Rent"}})) // another app
+tool("tell", json!({"text": "..."})) // the person, on their phone too
+```
+These four are quick; anything that takes longer goes in `work`. Whoever is asked knows nothing about the app, so name it and its action. Keep the number of what you scheduled in what you save, so that there is never a second one and the person can turn it off in the app. What the person asked to happen by itself is on from the first start: `main` schedules it if nothing about it is saved yet, and saves that. What the copy you try has scheduled goes away with it, and what the app has scheduled goes when the app is removed.
+
 **Parts.** Take these before you draw anything of your own, so that all apps look and work alike:
 - `toolbar(ui, |ui| { ...; right(ui, |ui| { ... }) })`: the top row; what is in `right` starts at the right edge.
 - `tabs(ui, &mut self.tab, &["All", "Done"])`: one of a few views (`tab: usize`). `side(ui, 180.0, |ui| ...)`: a column at the left to choose from; what comes after is the rest.

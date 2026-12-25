@@ -1,4 +1,4 @@
-//! For programs outside: the same tools over MCP, and tools to run this computer's agents.
+//! The tools of this computer over MCP, for programs outside, scripts and apps; and those that run its agents.
 use crate::{agent::{cut, log_file, trace_file, Hub, Is, SYSTEM}, models::Source, tools::{tools, PNG}, Res};
 use serde_json::{json, Value};
 use std::io::Read;
@@ -12,7 +12,6 @@ impl Hub {
         let of = |s: &&Source| [&s.name, &s.url, &s.kind, &s.model].iter().any(|x| x.to_lowercase() == l) || s.url.to_lowercase() == format!("{l}/v1");
         all.iter().find(of).or_else(|| all.iter().find(|s| s.name.to_lowercase().contains(&l) || s.models.iter().any(|m| m.to_lowercase() == l))).cloned().ok_or_else(|| format!("no model server {what:?}; `agents` lists them").into())
     }
-    /// What programs outside can do besides using the computer: run its agents, as a person does on the panel.
     pub fn model(&self, m: &str) -> Res<Option<Source>> {
         if m.is_empty() { return Ok(None) }
         let mut f = self.source(m)?;
@@ -30,10 +29,14 @@ impl Hub {
         std::fs::write(&f, old.lines().filter(|l| serde_json::from_str::<Value>(l).is_ok_and(|v| v["at"].as_f64().unwrap_or(0.0) < since)).map(|l| format!("{l}\n")).collect::<String>())?;
         drop(all); self.poke(); Ok(())
     }
-    pub fn manage(self: &Arc<Self>, tool: &str, a: &Value) -> Res<String> {
+    /// The agents, their models and the record, as a person has them on the panel.
+    pub fn manage(self: &Arc<Self>, me: &str, tool: &str, a: &Value) -> Res<String> {
+        let mut a = a.clone();
+        if let Some(n) = a["name"].as_str().and_then(|n| self.agents.lock().unwrap().keys().find(|k| k.eq_ignore_ascii_case(n.trim())).cloned()) { a["name"] = json!(n); }
         let s = |k: &str| a[k].as_str().unwrap_or("").trim();
         let need = |k: &str| if s(k).is_empty() { Err(format!("`{k}` is missing")) } else { Ok(s(k)) };
         let model = |m: &str| self.model(m);
+        if tool == "agent" && matches!(s("do"), "tell" | "wait" | "stop") && s("name") == me { return Err("that is you".into()) }
         match (tool, s("do")) {
             ("traces", _) => {
                 let words: Vec<String> = s("find").to_lowercase().split_whitespace().map(String::from).collect();
@@ -60,7 +63,7 @@ impl Hub {
                 let tell = s("do") == "tell";
                 if tell && !self.agents.lock().unwrap().contains_key(need("name")?) { return Err(format!("no agent {}", s("name")).into()) }
                 let n = self.request(tell.then(|| s("name")), model(s("model"))?, need("text")?, "")?;
-                if a["wait"] == true { self.wait(&n, 3600) } else { Ok(format!("{n} is on it")) }
+                if a["wait"] == true { self.wait(me, &n, 3600) } else { Ok(format!("{n} is on it")) }
             }
             ("agent", "keep") => {
                 let n = need("name")?;
@@ -73,7 +76,7 @@ impl Hub {
             ("phone", "telegram") => { self.bot(s("value"))?; let p = self.book.lock().unwrap().phone.clone(); Ok(if p.bot.is_empty() { "off".into() } else { format!("send {} to @{} on Telegram to connect", p.code, p.bot) }) }
             ("phone", "ntfy") => { let mut b = self.book.lock().unwrap(); b.phone.ntfy = s("value").into(); b.save()?; drop(b); self.poke(); Ok("ok".into()) }
             ("phone", "test") => self.tell("", "This is a test. Your agents can reach you here."),
-            ("agent", "wait") => self.wait(need("name")?, a["timeout_s"].as_u64().unwrap_or(600)),
+            ("agent", "wait") => self.wait(me, need("name")?, a["timeout_s"].as_u64().unwrap_or(600)),
             ("agent", "stop") => { let n = need("name")?; if !self.agents.lock().unwrap().contains_key(n) { return Err(format!("no agent {n}").into()) } self.stop(n); Ok(format!("stopping {n}")) }
             ("model", "add") => { let u = need("server")?; if !u.starts_with("http") { return Err("`server` must be an address such as http://host:8000/v1".into()) } self.change(&("server".into(), u.into()), "add", s("value"))?; self.refresh(); let f = self.source(u)?; Ok(if f.up { format!("added {}, using {}", f.name, f.model) } else { format!("added {}, but it does not answer: {}", f.name, f.why) }) }
             ("model", w @ ("remove" | "on" | "off" | "first" | "key" | "use")) => {
@@ -94,12 +97,13 @@ impl Hub {
             // Since version 2026-07-28 there is no `initialize`; a client may ask this first.
             "server/discover" => Ok(json!({ "supportedVersions": ["2026-07-28"], "capabilities": { "tools": {} }, "_meta": { "io.modelcontextprotocol/serverInfo": { "name": "dual", "version": "0.1" } }, "instructions": SYSTEM.replace("{name}", if me.is_empty() { "guest" } else { me }) + &crate::skills::known() + &crate::workshop::known(), "ttlMs": 0, "cacheScope": "private" })),
             "ping" => Ok(json!({})),
-            "tools/list" => Ok(json!({ "tools": tools().into_iter().chain(managing()).chain(crate::workshop::as_tools()).map(|mut t| { t["inputSchema"]["properties"]["as"] = json!({ "type": "string", "description": "Who is working, if this connection serves several agents. Each gets a cursor of its own." }); t }).collect::<Vec<_>>() })),
+            "tools/list" => Ok(json!({ "tools": tools().into_iter().chain(crate::workshop::as_tools()).map(|mut t| { t["inputSchema"]["properties"]["as"] = json!({ "type": "string", "description": "Who is working, if this connection serves several agents. Each gets a cursor of its own." }); t }).collect::<Vec<_>>() })),
             "tools/call" => {
                 let (tool, a) = (q["params"]["name"].as_str().unwrap_or(""), &q["params"]["arguments"]);
                 let client = q["params"]["_meta"]["io.modelcontextprotocol/clientInfo"]["name"].as_str().unwrap_or("guest").chars().take(20).collect::<String>();
                 let who = a["as"].as_str().unwrap_or(if me.is_empty() { &client } else { me }).to_string();
-                if !self.agents.lock().unwrap().contains_key(&who) { let _ = self.inbox.send((json!({ "cmd": "hello", "actor": who }), std::sync::mpsc::channel().0)); }
+                // An app asks without a cursor of its own.
+                if !self.agents.lock().unwrap().contains_key(&who) && !crate::workshop::app(&who) { let _ = self.inbox.send((json!({ "cmd": "hello", "actor": who }), std::sync::mpsc::channel().0)); }
                 let r = self.work(&who, tool, a);
                 let (t, bad) = match r { Ok(t) => (t, false), Err(e) => (e.to_string(), true) };
                 Ok(json!({ "content": [if let Some(p) = t.strip_prefix(PNG) { json!({ "type": "image", "data": p, "mimeType": "image/png" }) } else { json!({ "type": "text", "text": cut(&t, 40_000) }) }], "isError": bad }))
@@ -109,19 +113,6 @@ impl Hub {
         if q["id"].is_null() { return None }
         Some(match r { Ok(mut v) => { v["resultType"] = json!("complete"); if q["method"] == "tools/list" { (v["ttlMs"], v["cacheScope"]) = (json!(60_000), json!("private")); } json!({ "jsonrpc": "2.0", "id": q["id"], "result": v }) } Err(e) => json!({ "jsonrpc": "2.0", "id": q["id"], "error": { "code": -32601, "message": e.to_string() } }) })
     }
-}
-
-/// The tools for running the agents themselves; only for programs that come in over MCP.
-pub fn managing() -> Vec<Value> {
-    let s = |d: &str| json!({ "type": "string", "description": d });
-    let t = |name: &str, d: &str, p: Value, need: &[&str]| json!({ "name": name, "description": d, "inputSchema": { "type": "object", "properties": p, "required": need } });
-    vec![
-        t("agents", "List this computer's own agents (state, task, result) and the model servers and subscriptions they think with. With a name: everything about that agent, and its log.", json!({ "name": s("") }), &[]),
-        t("traces", "Search the record of everything agents and people did here, also in earlier sessions, newest first: tasks, thoughts, actions, results and failures. Good for finding out how something was done before.", json!({ "find": s("Words that must all occur"), "who": s("Only this agent"), "kind": { "type": "string", "enum": ["started", "told", "thought", "did", "failed", "done", "stopped"] }, "limit": { "type": "integer" }, "full": { "type": "boolean", "description": "Also the full input and output" } }), &[]),
-        t("agent", "Run this computer's own agents. start: a new one for `text`; tell: more for one that is working or done; wait: until it is done, and get its answer; stop: it and its team; keep: make or change one that stays, with a name, a purpose and notes of its own; dismiss: let such a one go.", json!({ "do": { "type": "string", "enum": ["start", "tell", "wait", "stop", "keep", "dismiss"] }, "name": s("Which agent; not for start"), "text": s("The task or message; for keep, what the agent is for"), "model": s("Model, model server or subscription for a new agent; default the first choice"), "wait": { "type": "boolean", "description": "Return its answer instead of returning at once" }, "timeout_s": { "type": "integer", "description": "For wait; default 600" } }), &["do"]),
-        t("phone", "How agents reach the person when away. telegram: connect a bot by its token (empty: off); ntfy: a topic; test: send a message.", json!({ "do": { "type": "string", "enum": ["telegram", "ntfy", "test"] }, "value": s("") }), &["do"]),
-        t("model", "Change the model servers and subscriptions agents think with. add: an OpenAI-style server by address, with its key as `value` if it needs one; use: pick its model; first: the first choice for new agents; key; on; off; remove.", json!({ "do": { "type": "string", "enum": ["add", "use", "first", "key", "on", "off", "remove"] }, "server": s("Address or name"), "value": s("The key or the model") }), &["do", "server"]),
-    ]
 }
 
 /// Not `io::copy`: between a socket and a pipe that uses splice(2), which keeps the pipe locked while it waits for more,

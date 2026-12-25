@@ -10,6 +10,8 @@ const GUIDE: &str = include_str!("../kit/GUIDE.md");
 
 fn home() -> PathBuf { std::env::var("HOME").unwrap_or_default().into() }
 fn dir() -> PathBuf { home().join("apps") }
+/// Is this an app made here, or the copy of one that is being tried?
+pub fn app(name: &str) -> bool { made(name.trim_end_matches(".try")) }
 pub fn made(name: &str) -> bool { fine(name).is_ok() && dir().join(name).join("Cargo.toml").exists() }
 fn fine(n: &str) -> Res<()> { if !n.is_empty() && n.len() < 40 && n.starts_with(|c: char| c.is_ascii_lowercase()) && n.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') { Ok(()) } else { Err("`name` is lowercase letters, digits and dashes, such as tip-calculator".into()) } }
 fn entry(n: &str) -> PathBuf { home().join(format!(".local/share/applications/{n}.desktop")) }
@@ -85,6 +87,7 @@ pub fn trial(hub: &Hub, me: &str, w: u64) -> Res<bool> {
 pub fn hand_over(hub: &Hub, me: &str, show: bool) -> Res<()> {
     let Some(n) = hub.agents.lock().unwrap().get_mut(me).and_then(|g| std::mem::take(&mut g.built).then(|| g.app.clone())) else { return Ok(()) };
     close(hub, &n, "agents")?;
+    hub.unplan_all(&format!("{n}.try"))?;
     if made(&n) && (show || !windows(hub, &n, "me")?.is_empty()) { open(hub, me, &n, "me")?; }
     Ok(())
 }
@@ -194,6 +197,7 @@ pub fn tool(hub: &Arc<Hub>, me: &str, a: &Value) -> Res<String> {
             let can = can.map_or(String::new(), |c| format!("\nIt can do this for agents (`app` do=use): {}", c.replace('\n', "; ")));
             hub.ask(json!({ "cmd": "rescan" }))?;
             // An agent at work here tries it aside, on a copy of what is saved; the person goes on with the one they have until it is done.
+            hub.unplan_all(&format!("{n}.try"))?;
             let mine = hub.agents.lock().unwrap().get_mut(me).filter(|g| g.is == Is::Working).map(|g| g.built = true).is_some();
             if mine {
                 close(hub, n, "agents")?;
@@ -204,6 +208,7 @@ pub fn tool(hub: &Arc<Hub>, me: &str, a: &Value) -> Res<String> {
             Ok(format!("{title} is built and installed.{can}\nIt is open:\nwindow {w}\n{}", hub.settled(w, 4, 4.0)?.join("\n")))
         }
         "remove" => {
+            for by in [n.to_string(), format!("{n}.try")] { hub.unplan_all(&by)?; }
             fine(n)?;
             if !made(n) { return Err(format!("there is no app {n} that was made here").into()) }
             let _ = fs::remove_file(entry(n));

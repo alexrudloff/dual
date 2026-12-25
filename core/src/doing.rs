@@ -156,7 +156,7 @@ impl State {
                 let t = std::mem::take(&mut self.view.quick).trim().to_string(); if t.is_empty() { return }
                 self.view.wait = Some(Instant::now());
                 off(Box::new(move |h| {
-                    let r = h.request(None, None, &t, "They typed this where schedules are made: add it with `schedule`, do not do it now. Choose a sensible time if none is given. Then say in one line what will happen when. ").and_then(|n| h.wait(&n, 90));
+                    let r = h.request(None, None, &t, "They typed this where schedules are made: add it with `schedule`, do not do it now. Choose a sensible time if none is given. Then say in one line what will happen when. ").and_then(|n| h.wait("", &n, 90));
                     let _ = h.ask(json!({ "cmd": "planned" })); r.map(|_| ())
                 }));
             }

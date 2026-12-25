@@ -17,7 +17,7 @@ w.set(\"Full name\", \"Ann\")  w.fill(Name=\"Ann\", Gift=True)  w.press(\"Send\"
 w.expect(\"Thank you\")   wait for text; raises if it does not come. Do this after everything that loads, and at the end as the proof
 w.text(\"find\")   what the window says where this text is
 sh(\"command\")   a shell command's output; raises if it fails
-tool(\"app\", do=\"use\", name=\"expenses\", action=\"add\", args={...})   an app made here does something; tool(\"name\", **arguments)   any other tool; tell(\"text\") writes to the person";
+tool(\"app\", do=\"use\", name=\"expenses\", action=\"add\", args={...})   an app made here does something; tool(\"schedule\", do=\"add\", what=\"...\", when=\"daily 08:00\"), tool(\"agent\", do=\"start\", text=\"...\", wait=True)   any tool you have; tell(\"text\") writes to the person";
 
 fn dir() -> PathBuf { PathBuf::from(std::env::var("HOME").unwrap_or_default()).join("skills") }
 fn fine(n: &str) -> Res<()> { if !n.is_empty() && n.len() < 41 && n.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-') { Ok(()) } else { Err("`name` is lowercase letters, digits, - and _".into()) } }

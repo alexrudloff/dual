@@ -258,6 +258,7 @@ class H(http.server.BaseHTTPRequestHandler):
         if "slow" in ask: time.sleep(20)
         tool = lambda n, a: {"content": "", "tool_calls": [{"id": "1", "type": "function", "function": {"name": n, "arguments": json.dumps(a)}}]}
         if "lead" in ask and not said: m = tool("team", {"tasks": ["Answer with the word ok. Use no tools.", "Answer with the word yes. Use no tools."]})
+        elif "hire" in ask and not said: m = tool("agent", {"do": "keep", "name": "Hand", "text": "helps"}) if "agent" in [t["function"]["name"] for t in q["tools"]] else {"content": "cannot"}
         elif not said: m = tool("shell", {"command": "echo $((6*7))"})
         else: m = {"content": f"{q['model']} {s.headers['authorization']} got {said[-1]['content'].strip()}"}
         s.out({"choices": [{"message": m}]})
@@ -276,6 +277,7 @@ def manage():
         name = r.split()[0]; assert "echo $((6*7))" in m("agents", name=name)
         m("agent", do="tell", name=name, text="again"); assert "got 42" in m("agent", do="wait", name=name)
         r = m("agent", do="start", text="lead", wait=True); assert r.count("Done") >= 2, r
+        m("agent", do="start", text="hire", wait=True); assert next(a for a in json.loads(m("agents"))["agents"] if a["name"] == "Hand")["kept"], "agents make agents"; m("agent", do="dismiss", name="hand")
         name = m("agent", do="start", text="slow").split()[0]; m("agent", do="stop", name=name); t = time.time()
         assert "Stopped" in m("agent", do="wait", name=name) and time.time() - t < 2, "stops at once"
         m("model", do="off", server=url)
@@ -378,6 +380,10 @@ def making():
         person(c, at(items()[0]), "d", "u", "s .3"); assert c("stats")["menu"], "asks what"; person(c, "k 1", "s .2")
         for n in "n2=0", "n1=0":
             person(c, spot, "r", "s .4"); w = mine()[0]["window"]; person(c, at(items()[2]), "d", "u"); until(lambda: len(mine()) == 1 and mine()[0]["window"] != w, "the other version", 30); until(lambda: n in m("look", window=mine()[0]["window"]), n)
+        # What an app schedules is its own: it goes with the app.
+        jobs = lambda: [j for j in json.loads(c.sh("cat ~/.config/dual/agents.json"))["jobs"] if j["by"].startswith("try-it")]
+        i = m("schedule", do="add", what="x", when="daily 08:00", **{"as": "try-it"}).split(".")[0]; m("schedule", do="remove", id=int(i), **{"as": "try-it.try"}); m("schedule", do="add", what="y", when="daily 08:00", **{"as": "try-it.try"}); assert [j["by"] for j in jobs()] == ["try-it", "try-it.try"]
+        m("app", do="build", name="try-it", desk="agents"); assert [j["by"] for j in jobs()] == ["try-it"], "what was only tried is gone"
         # What apps are built with keeps working for those that are there.
         m("app", do="new", name="try-all", title="Try All"); assert "Spent: " in m("app", do="build", name="try-all", desk="agents", code=open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "kit/examples/all.rs")).read())
         assert "Try It" in m("app", do="list") and "Try It" in c("apps")[0], "agents hear of it"
@@ -390,6 +396,7 @@ def making():
         for n in "try-it", "try-all":
             if n in m("app", do="list"): m("app", do="remove", name=n)
         c.sh("rm -rf ~/apps/.removed/try-* ~/.local/share/apps/try-*")
+    assert not jobs(), "its schedules went with it"
     print("ok making: first start, an app built, used, changed back and removed")
 
 
